@@ -20,11 +20,22 @@ endif()
 ################################################################################
 # CodeFirstCppDB_sqlgen (C++26 Reflection + Modules ORM backed by 3rdParty::sqlite)
 ################################################################################
+include(Cpp26ModuleDefaults OPTIONAL)
+
+set(_sqlgencpp_default_contracts_mode "OFF")
+if(TARGET O3DE::Cpp26ModuleFlags)
+    set(_sqlgencpp_default_contracts_mode "DEBUG_PROFILE")
+endif()
+
 set(SQLGENCPP_CODEFIRST_DIR "${CMAKE_CURRENT_LIST_DIR}/External/CodeFirstCppDB_sqlgen"
     CACHE PATH "Path to CodeFirstCppDB_sqlgen source directory (defaults to bundled submodule)")
 set(SQLGENCPP_ORM_MODE "AUTO"
     CACHE STRING "CodeFirst C++26 ORM build mode: AUTO (enable if supported), REQUIRED (fail if unsupported), or OFF (path service only)")
 set_property(CACHE SQLGENCPP_ORM_MODE PROPERTY STRINGS AUTO REQUIRED OFF)
+set(SQLGENCPP_CONTRACTS_MODE "${_sqlgencpp_default_contracts_mode}"
+    CACHE STRING "C++26 contracts mode forwarded to CodeFirstCppDB: OFF, ON, or DEBUG_PROFILE")
+set_property(CACHE SQLGENCPP_CONTRACTS_MODE PROPERTY STRINGS OFF ON DEBUG_PROFILE)
+unset(_sqlgencpp_default_contracts_mode)
 option(SQLGENCPP_ENABLE_STACKTRACE "Enable Debug std::stacktrace capture in CodeFirstCppDB::Core" OFF)
 option(SQLGENCPP_LEGACY_MODULE_ALIASES "Export deprecated 'core'/'dal' module aliases re-exporting 'codefirst.*'" OFF)
 
@@ -67,10 +78,12 @@ else()
         set(CODEFIRST_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
         set(CODEFIRST_INCLUDE_SAMPLES OFF CACHE BOOL "" FORCE)
         set(CODEFIRST_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+        set(CODEFIRST_ENABLE_CONTRACTS "${SQLGENCPP_CONTRACTS_MODE}" CACHE STRING "" FORCE)
         set(CODEFIRST_ENABLE_STACKTRACE ${SQLGENCPP_ENABLE_STACKTRACE} CACHE BOOL "" FORCE)
         set(CODEFIRST_LEGACY_MODULE_ALIASES ${SQLGENCPP_LEGACY_MODULE_ALIASES} CACHE BOOL "" FORCE)
 
         add_subdirectory("${SQLGENCPP_CODEFIRST_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/CodeFirstCppDB" EXCLUDE_FROM_ALL)
+        target_compile_options(CodeFirstCppDB_Core PUBLIC $<$<CXX_COMPILER_ID:GNU>:-ffp-contract=off>)
 
         add_library(${gem_name}.ORM INTERFACE)
         add_library(Gem::${gem_name}.ORM ALIAS ${gem_name}.ORM)
@@ -282,6 +295,8 @@ if(PAL_TRAIT_BUILD_TESTS_SUPPORTED)
                     sqlgencpp_testimpl_files.cmake
                 TARGET_PROPERTIES
                     O3DE_PRIVATE_TARGET TRUE
+                    POSITION_INDEPENDENT_CODE ON
+                    CXX_MODULE_STD ON
                 INCLUDE_DIRECTORIES
                     PRIVATE
                         Tests
