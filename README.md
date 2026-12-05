@@ -2,7 +2,7 @@
 
 A community [Open 3D Engine (O3DE)](https://github.com/o3de/o3de) Gem that integrates [`CodeFirstCppDB_sqlgen`](https://github.com/mythrz/CodeFirstCppDB_sqlgen) — a C++26 module-based, reflection-driven Code-First ORM built on [`sqlgen`](https://github.com/munich-data-engineering/sqlgen) and [`reflect-cpp`](https://github.com/getml/reflect-cpp) — into O3DE, backed by O3DE's bundled **SQLite3 (`3rdParty::sqlite`)**.
 
-> **Maturity Note:** Currently targeted at **Linux (`x86_64`) GCC 16.1+ C++26 evaluation and game prototyping**. The pinned [`CodeFirstCppDB_sqlgen@affc3dd`](https://github.com/mythrz/CodeFirstCppDB_sqlgen/commit/affc3dd0870ff10c0d1c6fe344bdd13d97d374cf) submodule includes project-qualified `codefirst.core` / `codefirst.dal` modules, the streaming strict prepared-statement SQLite reader, range-checked keys & tracked-PK guards, `INSERT ... RETURNING` hydration, `BEGIN IMMEDIATE` schema migrations, composite-PK + FK upserts, and gated `libstdc++exp` linkage. GitHub Actions CI runs reduced-host CMake contract & hygiene checks; full O3DE engine + `AzTestRunner` pairings are tracked in the dated matrix below.
+> **Maturity Note:** Currently targeted at **Linux (`x86_64`) GCC 16.1+ C++26 evaluation and game prototyping**. The pinned [`CodeFirstCppDB_sqlgen@9e973c6`](https://github.com/mythrz/CodeFirstCppDB_sqlgen/commit/9e973c6bc6f6b4e36ffe66342563eb8f5c8df598) submodule includes project-qualified `codefirst.core` / `codefirst.dal` modules, multi-config C++26 contracts (`OFF|ON|DEBUG_PROFILE`), the streaming strict prepared-statement SQLite reader, range-checked keys & tracked-PK guards, `INSERT ... RETURNING` hydration, `BEGIN IMMEDIATE` schema migrations, composite-PK + FK upserts, and gated `libstdc++exp` linkage. GitHub Actions CI runs reduced-host CMake contract & hygiene checks; full O3DE engine + `AzTestRunner` pairings are tracked in the dated matrix below.
 
 ---
 
@@ -14,7 +14,7 @@ A community [Open 3D Engine (O3DE)](https://github.com/o3de/o3de) Gem that integ
   - `AUTO` *(default)*: Enables `Gem::sqlgenCPP.ORM` when all prerequisites (including `3rdParty::sqlite`, O3DE module traits, GCC 16.1+, and initialized submodules) are present; logs exact missing prerequisites and falls back to the path service otherwise.
   - `REQUIRED`: Fails CMake configure with a clear `FATAL_ERROR` listing any missing prerequisites.
   - `OFF`: Explicitly builds the C++20 path service only (useful for testing the fallback path).
-- **Containment-Checked O3DE Path Service:** `sqlgenCPP::sqlgenCPPRequestBus` / `sqlgenCPPInterface` provides `ResolveDatabasePath`, `GetDefaultDatabaseDirectory`, and `IsCodeFirstOrmEnabled`:
+- **Containment-Checked O3DE Path Service & Diagnostics:** `sqlgenCPP::sqlgenCPPRequestBus` / `sqlgenCPPInterface` provides `ResolveDatabasePath`, `GetDefaultDatabaseDirectory`, `IsCodeFirstOrmEnabled`, and zero-allocation `GetBackendSelection()` (reporting `BackendMode`, `ormEnabled`, and `BackendSelectionReason`):
   - Enforces strict containment under `@user@/Database` (rejects empty paths, embedded NUL bytes, absolute paths, `..` traversal, live or dangling symlinks anywhere under `@user@/Database`, trailing directory separators, and existing non-regular files such as directories, FIFOs, sockets, or devices) and returns a weakly-canonical native path.
   - Preserves `":memory:"`.
   - Never silently falls back to OS temporary storage when `AZ::IO::FileIOBase` is active; headless temp fallback requires explicit opt-in (`allowTempFallbackWhenNoFileIO = true`, using a per-UID temp subdirectory on POSIX for isolated tests only).
@@ -42,7 +42,7 @@ A community [Open 3D Engine (O3DE)](https://github.com/o3de/o3de) Gem that integ
 
 | Date | Platform / Toolchain | O3DE Engine Commit | `CodeFirstCppDB_sqlgen` Pin | Modes & Verification |
 |---|---|---|---|---|
-| 2026-11-28 | Linux `x86_64`, GCC 16.2.1, CMake 4.5.0, Ninja Multi-Config | [`mythrz/o3de@ed33eb4c`](https://github.com/mythrz/o3de/commit/ed33eb4cdca78260c387f7c9e70549d13e146583) | [`affc3dd`](https://github.com/mythrz/CodeFirstCppDB_sqlgen/commit/affc3dd0870ff10c0d1c6fe344bdd13d97d374cf) | `REQUIRED`/`AUTO` (`profile`, `SQLGENCPP_LEGACY_MODULE_ALIASES=OFF`): 19/19 `sqlgenCPP.Tests` passed (normal & symlinked `$TMPDIR`, including dangling symlinks & FIFO rejection) + `MinimalGameConsumer` (WAL-verified write/reopen, non-creating missing read, OOM-safe `noexcept` firewall) passed; 0 dynamic `libsqlite3.so` (`ldd`), single static `sqlite3_open_v2` (`nm`). `sqlgenCPP.TestImpl` built in `release` and `debug` (`SQLGENCPP_ENABLE_STACKTRACE=OFF` omits `libstdc++exp.a`; `ON` links it in `debug`). `OFF`: 9/9 `sqlgenCPP.Tests` passed. Reduced host CI: 4/4 contracts passed. |
+| 2026-12-05 | Linux `x86_64`, GCC 16.2.1, CMake 4.5.0, Ninja Multi-Config | [`mythrz/o3de@22d8c2ae`](https://github.com/mythrz/o3de/commit/22d8c2ae5c) | [`9e973c6`](https://github.com/mythrz/CodeFirstCppDB_sqlgen/commit/9e973c6bc6f6b4e36ffe66342563eb8f5c8df598) | `REQUIRED`/`AUTO` (`profile`, `SQLGENCPP_LEGACY_MODULE_ALIASES=OFF`, directory-scoped `CODEFIRST_*` options): 19/19 `sqlgenCPP.Tests` passed (including `GetBackendSelection() == Enabled`, dangling symlinks & FIFO rejection); single shared C++26 `std` BMI pool and 0 `stdc++exp` in `impl-release.ninja`. `OFF`: skips `Cpp26ModuleDefaults` & submodule, 9/9 `sqlgenCPP.Tests` passed (`GetBackendSelection() == ExplicitOff`). |
 
 ---
 
@@ -57,6 +57,8 @@ If you already cloned without submodules:
 git submodule update --init --recursive --depth 1
 ```
 *(Note: `sqlgen` and `reflect-cpp` each pin a `vcpkg` submodule upstream; `--shallow-submodules` / `--depth 1` significantly speeds up checkout. `vcpkg` is disabled by `CodeFirstCppDB_sqlgen` and is not used at build or runtime.)*
+
+**Path-service-only (nonrecursive) checkout:** If you only need the C++20 O3DE path service on Clang, MSVC, or standard upstream O3DE without C++26 modules, you can clone without `--recurse-submodules` and configure with `-DSQLGENCPP_ORM_MODE=OFF` — CMake skips `Cpp26ModuleDefaults.cmake` and all submodule checks, and `GetBackendSelection()` reports `BackendSelectionReason::ExplicitOff`.
 
 ### 2. Register and Enable the Gem in Your O3DE Project
 ```bash

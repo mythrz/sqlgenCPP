@@ -40,6 +40,7 @@ namespace sqlgenCPP
         AZStd::string GetDefaultDatabaseDirectory(
             bool allowTempFallbackWhenNoFileIO = false) const override;
         bool IsCodeFirstOrmEnabled() const override;
+        BackendSelection GetBackendSelection() const override;
         ////////////////////////////////////////////////////////////////////////
 
         ////////////////////////////////////////////////////////////////////////

@@ -8,6 +8,7 @@
 
 #include "sqlgenCPPSystemComponent.h"
 
+#include <SqlgenBackendSelection.h>
 #include <sqlgenCPP/sqlgenCPPTypeIds.h>
 
 #include <AzCore/IO/FileIO.h>
@@ -279,6 +280,11 @@ namespace sqlgenCPP
 #else
         return false;
 #endif
+    }
+
+    BackendSelection sqlgenCPPSystemComponent::GetBackendSelection() const
+    {
+        return Generated::kBackendSelection;
     }
 
     void sqlgenCPPSystemComponent::Init()

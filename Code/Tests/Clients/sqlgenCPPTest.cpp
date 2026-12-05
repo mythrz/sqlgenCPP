@@ -87,10 +87,19 @@ namespace
         auto* requests = sqlgenCPP::sqlgenCPPInterface::Get();
         ASSERT_NE(requests, nullptr);
 
+        const sqlgenCPP::BackendSelection selection = requests->GetBackendSelection();
+        EXPECT_EQ(selection.ormEnabled, requests->IsCodeFirstOrmEnabled());
+
 #if defined(SQLGENCPP_ORM_ENABLED) && SQLGENCPP_ORM_ENABLED
         EXPECT_TRUE(requests->IsCodeFirstOrmEnabled());
+        EXPECT_EQ(selection.reason, sqlgenCPP::BackendSelectionReason::Enabled);
 #else
         EXPECT_FALSE(requests->IsCodeFirstOrmEnabled());
+        EXPECT_NE(selection.reason, sqlgenCPP::BackendSelectionReason::Enabled);
+        if (selection.requestedMode == sqlgenCPP::BackendMode::Off)
+        {
+            EXPECT_EQ(selection.reason, sqlgenCPP::BackendSelectionReason::ExplicitOff);
+        }
 #endif
     }
 

@@ -20,67 +20,107 @@ endif()
 ################################################################################
 # CodeFirstCppDB_sqlgen (C++26 Reflection + Modules ORM backed by 3rdParty::sqlite)
 ################################################################################
-include(Cpp26ModuleDefaults OPTIONAL)
-
-set(_sqlgencpp_default_contracts_mode "OFF")
-if(TARGET O3DE::Cpp26ModuleFlags)
-    set(_sqlgencpp_default_contracts_mode "DEBUG_PROFILE")
-endif()
+cmake_policy(SET CMP0077 NEW)
 
 set(SQLGENCPP_CODEFIRST_DIR "${CMAKE_CURRENT_LIST_DIR}/External/CodeFirstCppDB_sqlgen"
     CACHE PATH "Path to CodeFirstCppDB_sqlgen source directory (defaults to bundled submodule)")
 set(SQLGENCPP_ORM_MODE "AUTO"
     CACHE STRING "CodeFirst C++26 ORM build mode: AUTO (enable if supported), REQUIRED (fail if unsupported), or OFF (path service only)")
 set_property(CACHE SQLGENCPP_ORM_MODE PROPERTY STRINGS AUTO REQUIRED OFF)
-set(SQLGENCPP_CONTRACTS_MODE "${_sqlgencpp_default_contracts_mode}"
-    CACHE STRING "C++26 contracts mode forwarded to CodeFirstCppDB: OFF, ON, or DEBUG_PROFILE")
-set_property(CACHE SQLGENCPP_CONTRACTS_MODE PROPERTY STRINGS OFF ON DEBUG_PROFILE)
-unset(_sqlgencpp_default_contracts_mode)
 option(SQLGENCPP_ENABLE_STACKTRACE "Enable Debug std::stacktrace capture in CodeFirstCppDB::Core" OFF)
 option(SQLGENCPP_LEGACY_MODULE_ALIASES "Export deprecated 'core'/'dal' module aliases re-exporting 'codefirst.*'" OFF)
 
 string(TOUPPER "${SQLGENCPP_ORM_MODE}" _sqlgencpp_orm_mode_upper)
-if(NOT _sqlgencpp_orm_mode_upper MATCHES "^(AUTO|REQUIRED|OFF)$")
+if(_sqlgencpp_orm_mode_upper STREQUAL "AUTO")
+    set(SQLGENCPP_BACKEND_MODE_ENUM "Auto")
+elseif(_sqlgencpp_orm_mode_upper STREQUAL "REQUIRED")
+    set(SQLGENCPP_BACKEND_MODE_ENUM "Required")
+elseif(_sqlgencpp_orm_mode_upper STREQUAL "OFF")
+    set(SQLGENCPP_BACKEND_MODE_ENUM "Off")
+else()
     message(FATAL_ERROR "sqlgenCPP: Invalid SQLGENCPP_ORM_MODE='${SQLGENCPP_ORM_MODE}'. Expected AUTO, REQUIRED, or OFF.")
 endif()
 
 set(_sqlgencpp_orm_enabled FALSE)
+set(SQLGENCPP_BACKEND_REASON_ENUM "ExplicitOff")
+
 if(_sqlgencpp_orm_mode_upper STREQUAL "OFF")
     message(STATUS "sqlgenCPP: CodeFirstCppDB_sqlgen C++26 ORM explicitly disabled (SQLGENCPP_ORM_MODE=OFF).")
 else()
+    set(_sqlgencpp_compiler_supported FALSE)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "16.1")
+        set(_sqlgencpp_compiler_supported TRUE)
+        include(Cpp26ModuleDefaults OPTIONAL)
+    endif()
+
+    set(_sqlgencpp_default_contracts_mode "OFF")
+    if(TARGET O3DE::Cpp26ModuleFlags)
+        set(_sqlgencpp_default_contracts_mode "DEBUG_PROFILE")
+    endif()
+    set(SQLGENCPP_CONTRACTS_MODE "${_sqlgencpp_default_contracts_mode}"
+        CACHE STRING "C++26 contracts mode forwarded to CodeFirstCppDB: OFF, ON, or DEBUG_PROFILE")
+    set_property(CACHE SQLGENCPP_CONTRACTS_MODE PROPERTY STRINGS OFF ON DEBUG_PROFILE)
+    unset(_sqlgencpp_default_contracts_mode)
+
     set(_sqlgencpp_missing_prereqs "")
+    set(SQLGENCPP_BACKEND_REASON_ENUM "")
+    if(NOT _sqlgencpp_compiler_supported)
+        list(APPEND _sqlgencpp_missing_prereqs "GCC >= 16.1 (detected '${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}')")
+        if(NOT SQLGENCPP_BACKEND_REASON_ENUM)
+            set(SQLGENCPP_BACKEND_REASON_ENUM "UnsupportedCompiler")
+        endif()
+    endif()
     if(NOT PAL_TRAIT_BUILD_CXX_MODULES_SUPPORTED)
         list(APPEND _sqlgencpp_missing_prereqs "PAL_TRAIT_BUILD_CXX_MODULES_SUPPORTED (requires O3DE engine with cmake/CxxModules.cmake, CMake >= 3.28, supported generator/compiler)")
+        if(NOT SQLGENCPP_BACKEND_REASON_ENUM)
+            set(SQLGENCPP_BACKEND_REASON_ENUM "ModuleScanUnavailable")
+        endif()
     endif()
     if(NOT PAL_TRAIT_BUILD_CXX_IMPORT_STD_SUPPORTED)
         list(APPEND _sqlgencpp_missing_prereqs "PAL_TRAIT_BUILD_CXX_IMPORT_STD_SUPPORTED (requires CMake >= 4.5 and Ninja/Ninja Multi-Config)")
-    endif()
-    if(NOT (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "16.1"))
-        list(APPEND _sqlgencpp_missing_prereqs "GCC >= 16.1 (detected '${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}')")
+        if(NOT SQLGENCPP_BACKEND_REASON_ENUM)
+            set(SQLGENCPP_BACKEND_REASON_ENUM "ImportStdUnavailable")
+        endif()
     endif()
     if(NOT TARGET 3rdParty::sqlite)
         list(APPEND _sqlgencpp_missing_prereqs "O3DE SQLite target '3rdParty::sqlite'")
+        if(NOT SQLGENCPP_BACKEND_REASON_ENUM)
+            set(SQLGENCPP_BACKEND_REASON_ENUM "MissingEngineSQLite")
+        endif()
     endif()
     if(NOT EXISTS "${SQLGENCPP_CODEFIRST_DIR}/CMakeLists.txt")
         list(APPEND _sqlgencpp_missing_prereqs "CodeFirstCppDB_sqlgen checkout at '${SQLGENCPP_CODEFIRST_DIR}'")
+        if(NOT SQLGENCPP_BACKEND_REASON_ENUM)
+            set(SQLGENCPP_BACKEND_REASON_ENUM "MissingOrmSource")
+        endif()
     else()
         if(NOT EXISTS "${SQLGENCPP_CODEFIRST_DIR}/extern/sqlgen/CMakeLists.txt")
             list(APPEND _sqlgencpp_missing_prereqs "initialized nested submodule 'extern/sqlgen' (run `git submodule update --init --recursive`)")
+            if(NOT SQLGENCPP_BACKEND_REASON_ENUM)
+                set(SQLGENCPP_BACKEND_REASON_ENUM "MissingOrmSource")
+            endif()
         endif()
         if(NOT EXISTS "${SQLGENCPP_CODEFIRST_DIR}/extern/reflect-cpp/CMakeLists.txt")
             list(APPEND _sqlgencpp_missing_prereqs "initialized nested submodule 'extern/reflect-cpp' (run `git submodule update --init --recursive`)")
+            if(NOT SQLGENCPP_BACKEND_REASON_ENUM)
+                set(SQLGENCPP_BACKEND_REASON_ENUM "MissingOrmSource")
+            endif()
         endif()
     endif()
+    unset(_sqlgencpp_compiler_supported)
 
     if(NOT _sqlgencpp_missing_prereqs)
-        set(CODEFIRST_SQLITE_TARGET "3rdParty::sqlite" CACHE STRING "" FORCE)
-        set(CODEFIRST_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-        set(CODEFIRST_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-        set(CODEFIRST_INCLUDE_SAMPLES OFF CACHE BOOL "" FORCE)
-        set(CODEFIRST_BUILD_SHARED OFF CACHE BOOL "" FORCE)
-        set(CODEFIRST_ENABLE_CONTRACTS "${SQLGENCPP_CONTRACTS_MODE}" CACHE STRING "" FORCE)
-        set(CODEFIRST_ENABLE_STACKTRACE ${SQLGENCPP_ENABLE_STACKTRACE} CACHE BOOL "" FORCE)
-        set(CODEFIRST_LEGACY_MODULE_ALIASES ${SQLGENCPP_LEGACY_MODULE_ALIASES} CACHE BOOL "" FORCE)
+        # Directory-scoped submodule options (CMP0077 NEW) — never pollute parent CMakeCache.txt
+        set(CODEFIRST_SQLITE_TARGET "3rdParty::sqlite")
+        set(CODEFIRST_BUILD_TESTS OFF)
+        set(CODEFIRST_BUILD_EXAMPLES OFF)
+        set(CODEFIRST_INCLUDE_SAMPLES OFF)
+        set(CODEFIRST_BUILD_SHARED OFF)
+        set(CODEFIRST_INSTALL OFF)
+        set(CODEFIRST_ENABLE_CONTRACTS "${SQLGENCPP_CONTRACTS_MODE}" CACHE STRING "C++26 contracts mode forwarded to CodeFirstCppDB" FORCE)
+        mark_as_advanced(CODEFIRST_ENABLE_CONTRACTS)
+        set(CODEFIRST_ENABLE_STACKTRACE ${SQLGENCPP_ENABLE_STACKTRACE})
+        set(CODEFIRST_LEGACY_MODULE_ALIASES ${SQLGENCPP_LEGACY_MODULE_ALIASES})
 
         add_subdirectory("${SQLGENCPP_CODEFIRST_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/CodeFirstCppDB" EXCLUDE_FROM_ALL)
         target_compile_options(CodeFirstCppDB_Core PUBLIC $<$<CXX_COMPILER_ID:GNU>:-ffp-contract=off>)
@@ -93,6 +133,7 @@ else()
                 CodeFirstCppDB::DAL
         )
         set(_sqlgencpp_orm_enabled TRUE)
+        set(SQLGENCPP_BACKEND_REASON_ENUM "Enabled")
     else()
         string(JOIN "; " _sqlgencpp_missing_str ${_sqlgencpp_missing_prereqs})
         if(_sqlgencpp_orm_mode_upper STREQUAL "REQUIRED")
@@ -105,6 +146,21 @@ else()
     unset(_sqlgencpp_missing_prereqs)
 endif()
 unset(_sqlgencpp_orm_mode_upper)
+
+if(_sqlgencpp_orm_enabled)
+    set(SQLGENCPP_BACKEND_ORM_ENABLED_BOOL "true")
+else()
+    set(SQLGENCPP_BACKEND_ORM_ENABLED_BOOL "false")
+endif()
+set(_sqlgencpp_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/Generated")
+configure_file(
+    "${CMAKE_CURRENT_LIST_DIR}/cmake/SqlgenBackendSelection.h.in"
+    "${_sqlgencpp_generated_dir}/SqlgenBackendSelection.h"
+    @ONLY
+)
+unset(SQLGENCPP_BACKEND_MODE_ENUM)
+unset(SQLGENCPP_BACKEND_ORM_ENABLED_BOOL)
+unset(SQLGENCPP_BACKEND_REASON_ENUM)
 
 # The ${gem_name}.API target declares the common interface that users of this gem should depend on in their targets
 ly_add_target(
@@ -138,6 +194,7 @@ ly_add_target(
         PRIVATE
             Include
             Source
+            "${_sqlgencpp_generated_dir}"
     BUILD_DEPENDENCIES
         PUBLIC
             AZ::AzCore

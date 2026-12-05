@@ -18,6 +18,31 @@
 
 namespace sqlgenCPP
 {
+    enum class BackendMode : AZ::u8
+    {
+        Auto = 0,
+        Required = 1,
+        Off = 2
+    };
+
+    enum class BackendSelectionReason : AZ::u8
+    {
+        Enabled = 0,
+        ExplicitOff = 1,
+        MissingOrmSource = 2,
+        MissingEngineSQLite = 3,
+        ModuleScanUnavailable = 4,
+        ImportStdUnavailable = 5,
+        UnsupportedCompiler = 6
+    };
+
+    struct BackendSelection
+    {
+        BackendMode requestedMode = BackendMode::Auto;
+        bool ormEnabled = false;
+        BackendSelectionReason reason = BackendSelectionReason::ExplicitOff;
+    };
+
     class sqlgenCPPRequests
     {
     public:
@@ -51,6 +76,10 @@ namespace sqlgenCPP
 
         //! Returns true if the Gem was built with the C++26 CodeFirstCppDB_sqlgen ORM enabled.
         virtual bool IsCodeFirstOrmEnabled() const = 0;
+
+        //! Returns the configure-time backend selection (requested mode, active ORM flag,
+        //! and primary reason code) with zero allocations and zero filesystem I/O.
+        virtual BackendSelection GetBackendSelection() const = 0;
     };
 
     class sqlgenCPPBusTraits
