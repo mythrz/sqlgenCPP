@@ -46,6 +46,18 @@ namespace MyGame::Persistence
             return opts;
         }
 
+        DAL::SQLiteConnectionOptions MakeLoadConnectionOptions()
+        {
+            DAL::SQLiteConnectionOptions opts;
+            opts.read_only = true;
+            opts.create_if_missing = false;
+            opts.wal_mode = false;
+            opts.owner_only_permissions = false; // Required: SQLiteConnection::connect rejects this with read_only=true
+            opts.foreign_keys = false;
+            opts.busy_timeout = std::chrono::milliseconds{ 5000 };
+            return opts;
+        }
+
         std::optional<std::string> VerifyWalModeIfDisk(SaveDbContext& db, const std::string& dbPath)
         {
             if (dbPath == ":memory:")
@@ -140,7 +152,8 @@ namespace MyGame::Persistence
     {
         try
         {
-            if (dbPath != ":memory:")
+            const bool isMemory = (dbPath == ":memory:");
+            if (!isMemory)
             {
                 std::error_code ec;
                 const bool exists = std::filesystem::exists(dbPath, ec);
@@ -155,16 +168,20 @@ namespace MyGame::Persistence
                 }
             }
 
-            auto conn = DAL::SQLiteConnection::connect(dbPath, MakeSaveConnectionOptions());
+            const auto opts = isMemory ? MakeSaveConnectionOptions() : MakeLoadConnectionOptions();
+            auto conn = DAL::SQLiteConnection::connect(dbPath, opts);
             if (!conn)
             {
                 return LoadProfileResult{ false, std::nullopt, "SQLite connect failed: " + conn.error().to_string() };
             }
 
             SaveDbContext db(*conn);
-            if (auto schemaRes = db.ensure_created(); !schemaRes)
+            if (isMemory)
             {
-                return LoadProfileResult{ false, std::nullopt, "Schema creation failed: " + schemaRes.error().to_string() };
+                if (auto schemaRes = db.ensure_created(); !schemaRes)
+                {
+                    return LoadProfileResult{ false, std::nullopt, "Schema creation failed: " + schemaRes.error().to_string() };
+                }
             }
 
             auto found = db.saves.try_find(slotId);

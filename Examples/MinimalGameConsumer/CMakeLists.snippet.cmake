@@ -26,7 +26,7 @@
 #         O3DE_PRIVATE_TARGET TRUE
 #     INCLUDE_DIRECTORIES
 #         PUBLIC
-#             Source/Persistence
+#             .
 #     BUILD_DEPENDENCIES
 #         PRIVATE
 #             Gem::sqlgenCPP.ORM
@@ -47,7 +47,7 @@ if(TARGET Gem::sqlgenCPP.ORM)
             O3DE_PRIVATE_TARGET TRUE
         INCLUDE_DIRECTORIES
             PUBLIC
-                Source/Persistence
+                .
         BUILD_DEPENDENCIES
             PRIVATE
                 Gem::sqlgenCPP.ORM
@@ -62,7 +62,7 @@ else()
             O3DE_PRIVATE_TARGET TRUE
         INCLUDE_DIRECTORIES
             PUBLIC
-                Source/Persistence
+                .
     )
 endif()
 

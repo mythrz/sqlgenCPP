@@ -2,7 +2,7 @@
 
 A community [Open 3D Engine (O3DE)](https://github.com/o3de/o3de) Gem that integrates [`CodeFirstCppDB_sqlgen`](https://github.com/mythrz/CodeFirstCppDB_sqlgen) — a C++26 module-based, reflection-driven Code-First ORM built on [`sqlgen`](https://github.com/munich-data-engineering/sqlgen) and [`reflect-cpp`](https://github.com/getml/reflect-cpp) — into O3DE, backed by O3DE's bundled **SQLite3 (`3rdParty::sqlite`)**.
 
-> **Maturity Note:** Currently targeted at **Linux (`x86_64`) GCC 16.1+ C++26 evaluation and game prototyping**. The pinned [`CodeFirstCppDB_sqlgen@9e973c6`](https://github.com/mythrz/CodeFirstCppDB_sqlgen/commit/9e973c6bc6f6b4e36ffe66342563eb8f5c8df598) submodule includes project-qualified `codefirst.core` / `codefirst.dal` modules, multi-config C++26 contracts (`OFF|ON|DEBUG_PROFILE`), the streaming strict prepared-statement SQLite reader, range-checked keys & tracked-PK guards, `INSERT ... RETURNING` hydration, `BEGIN IMMEDIATE` schema migrations, composite-PK + FK upserts, and gated `libstdc++exp` linkage. GitHub Actions CI runs reduced-host CMake contract & hygiene checks; full O3DE engine + `AzTestRunner` pairings are tracked in the dated matrix below.
+> **Maturity Note:** Currently targeted at **Linux (`x86_64`) GCC 16.1+ C++26 evaluation and game prototyping**. The pinned [`CodeFirstCppDB_sqlgen@cf22e55`](https://github.com/mythrz/CodeFirstCppDB_sqlgen/commit/cf22e553aa777915b6cb9fe4a85c6016ee871774) submodule includes project-qualified `codefirst.core` / `codefirst.dal` modules, multi-config C++26 contracts (`OFF|ON|DEBUG_PROFILE`), the streaming strict prepared-statement SQLite reader, range-checked keys & tracked-PK guards, `INSERT ... RETURNING` hydration, `BEGIN IMMEDIATE` schema migrations, composite-PK + FK upserts, and gated `libstdc++exp` linkage. GitHub Actions CI runs reduced-host CMake contract & hygiene checks; full O3DE engine + `AzTestRunner` pairings are tracked in the dated matrix below.
 
 ---
 
@@ -42,7 +42,7 @@ A community [Open 3D Engine (O3DE)](https://github.com/o3de/o3de) Gem that integ
 
 | Date | Platform / Toolchain | O3DE Engine Commit | `CodeFirstCppDB_sqlgen` Pin | Modes & Verification |
 |---|---|---|---|---|
-| 2026-12-05 | Linux `x86_64`, GCC 16.2.1, CMake 4.5.0, Ninja Multi-Config | [`mythrz/o3de@22d8c2ae`](https://github.com/mythrz/o3de/commit/22d8c2ae5c) | [`9e973c6`](https://github.com/mythrz/CodeFirstCppDB_sqlgen/commit/9e973c6bc6f6b4e36ffe66342563eb8f5c8df598) | `REQUIRED`/`AUTO` (`profile`, `SQLGENCPP_LEGACY_MODULE_ALIASES=OFF`, directory-scoped `CODEFIRST_*` options): 19/19 `sqlgenCPP.Tests` passed (including `GetBackendSelection() == Enabled`, dangling symlinks & FIFO rejection); single shared C++26 `std` BMI pool and 0 `stdc++exp` in `impl-release.ninja`. `OFF`: skips `Cpp26ModuleDefaults` & submodule, 9/9 `sqlgenCPP.Tests` passed (`GetBackendSelection() == ExplicitOff`). |
+| 2026-12-17 | Linux `x86_64`, GCC 16.2.1, CMake 4.5.0, Ninja Multi-Config | [`mythrz/o3de@22d8c2ae`](https://github.com/mythrz/o3de/commit/22d8c2ae5c) | [`cf22e55`](https://github.com/mythrz/CodeFirstCppDB_sqlgen/commit/cf22e553aa777915b6cb9fe4a85c6016ee871774) | `REQUIRED`/`AUTO` (`profile`, directory-scoped `CODEFIRST_*` options including `CODEFIRST_ENABLE_CONTRACTS`): 19/19 `sqlgenCPP.Tests` + `MinimalGameConsumer.Tests` (read-only disk load, WAL preservation, unrelated DB non-mutation, `0444`/`0000` permissions) passed; 0 `stdc++exp` in `impl-release.ninja`. `OFF`: skips `Cpp26ModuleDefaults` & submodule, 9/9 `sqlgenCPP.Tests` + `MinimalGameConsumer.Tests` stub passed. |
 
 ---
 
@@ -67,7 +67,7 @@ git submodule update --init --recursive --depth 1
 ```
 
 ### 3. Configure, Build, and Run O3DE Unit Tests
-Configure your project against [`mythrz/o3de@ed33eb4c`](https://github.com/mythrz/o3de/commit/ed33eb4cdca78260c387f7c9e70549d13e146583) with GCC 16.1+, Ninja Multi-Config, `-DPAL_TRAIT_BUILD_TESTS_SUPPORTED=TRUE`, and `-DSQLGENCPP_ORM_MODE=REQUIRED`:
+Configure your project against [`mythrz/o3de@22d8c2ae`](https://github.com/mythrz/o3de/commit/22d8c2ae5c) with GCC 16.1+, Ninja Multi-Config, `-DPAL_TRAIT_BUILD_TESTS_SUPPORTED=TRUE`, and `-DSQLGENCPP_ORM_MODE=REQUIRED`:
 
 ```bash
 cmake -S <PROJECT_DIR> -B <BUILD_DIR_REQUIRED> -G "Ninja Multi-Config" \
